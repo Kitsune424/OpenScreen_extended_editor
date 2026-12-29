@@ -26,6 +26,7 @@ export function LayoutLane({
 	if (runs.length <= 1 && !runs[0]?.member.legacyCamera) return null;
 	return (
 		<div
+			data-lane={t("layouts.title")}
 			className={styles.lane}
 			role="group"
 			aria-label={t("layouts.title")}

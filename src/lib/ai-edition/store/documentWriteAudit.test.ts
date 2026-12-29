@@ -148,6 +148,7 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleSave", "save", "gesture"),
 	// A word typed into the transcript pane, and the deletion of one. Both are the user's
 	// own edits to the transcript; neither touches the timeline.
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleSplit", "save", "gesture"),
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleInsertWord", "save", "gesture"),
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleRemoveWords", "save", "gesture"),
 	// The transcript lane, chosen in the pane and stored on the document because it decides

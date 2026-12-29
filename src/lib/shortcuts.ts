@@ -1,6 +1,7 @@
 export const SHORTCUT_ACTIONS = [
 	"openApp",
 	"addZoom",
+	"splitClip",
 	"addTrim",
 	"addSpeed",
 	"addCameraFullscreen",
@@ -111,6 +112,7 @@ export function findConflict(
 export const DEFAULT_SHORTCUTS: ShortcutsConfig = {
 	openApp: { key: "o", ctrl: true, shift: true },
 	addZoom: { key: "z" },
+	splitClip: { key: "b", ctrl: true },
 	addTrim: { key: "t" },
 	addSpeed: { key: "s" },
 	addCameraFullscreen: { key: "c" },
@@ -127,6 +129,7 @@ export const DEFAULT_SHORTCUTS: ShortcutsConfig = {
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
 	openApp: "Open App",
 	addZoom: "Add Zoom",
+	splitClip: "Split clip",
 	addTrim: "Add Trim",
 	addSpeed: "Add Speed",
 	addCameraFullscreen: "Change layout here",

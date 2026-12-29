@@ -1,0 +1,55 @@
+name: Cut preview for Windows
+on:
+  push:
+    branches: [feature/timeline-r1]
+    paths: ['.github/workflows/cut-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'Kitsune424/OpenScreen_extended_editor' && github.ref == 'refs/heads/feature/timeline-r1'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+          cache: npm
+      - run: npm install --global npm@10.9.4
+      - run: npm ci --no-fund --no-audit
+      - run: npm run i18n:check
+      - run: npx tsc --noEmit -p tsconfig.test.json
+      - run: npx vitest run src/lib/ai-edition/document/splice.test.ts src/lib/ai-edition/document/insertion.test.ts src/lib/ai-edition/store/documentWriteAudit.test.ts src/lib/shortcuts.test.ts
+      - run: npm run build-vite
+      - run: ./scripts/cut-win.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-cut
+          path: |
+            release/OpenScreen-Cut-*.zip
+            release/OpenScreen-Cut-*.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  prerelease:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-cut
+      - name: Publish only this preview, never replace an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check *.sha256
+          gh release create cut-v2.5.1-cut.1 *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "OpenScreen Cut 2.5.1-cut.1 · Windows x64" \
+            --notes "Тестовая сборка Windows x64, без цифровой подписи. Распакуйте ZIP и запустите OpenScreen Cut.exe. Ctrl+B разделяет клип, Delete удаляет выделенный фрагмент со сдвигом. Для старых проектов используйте копии. Встроенное обновление отключено. Основана на OpenScreen v2.5.1-rc.1 (MIT)."

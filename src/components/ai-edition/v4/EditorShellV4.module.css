@@ -2250,3 +2250,45 @@
 	border-radius: 999px;
 	background: var(--danger);
 }
+
+.library {
+ display:flex; flex-direction:column; min-height:0; gap:10px; padding:10px;
+ background:var(--surface-1); border-right:1px solid var(--shell-rule-soft);
+}
+.library[data-open="false"] {padding:10px 5px}
+.libraryHeader {display:flex;align-items:center;font-size:13px}
+.libraryHeader strong { flex:1; padding-inline:4px; }
+.library .mediaSearchRow {margin:0}
+.library .mediaSearchRow input {background:var(--surface-2);padding:7px 10px}
+.library input:focus-visible,.library button:focus-visible,.tlToolBtn:focus-visible,.edge:focus-visible {
+ outline:2px solid var(--accent);outline-offset:-2px;
+}
+.libraryList {overflow-y:auto;min-height:0}
+.libraryAsset {
+ display:grid;grid-template-columns:52px minmax(0,1fr) 16px; gap:8px;
+ align-items:center; width:100%;text-align:left;
+ padding:7px 5px; border-radius:8px; font-size:12px; cursor:grab; color:var(--fg);
+}
+.libraryAsset:hover {background:var(--surface-3)}
+.libraryAsset video {width:52px;height:34px;object-fit:cover;border-radius:4px}
+.libraryAsset span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.libraryAsset small {display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.tlBody .tlTracks,.tlBody .tlRulerRow,.tlBody .tlPlayheadLayer {padding-left:108px}
+.tlTracks [data-lane]::before {
+ content:attr(data-lane); position:absolute; z-index:5; left:calc(var(--view-left) - 108px);
+ top:0; bottom:0; display:flex; align-items:center;
+ width:106px; padding:0 10px 0 14px; color:var(--fg-2);background:var(--surface-1);
+ font-size:11px; font-weight:600; overflow:hidden; line-height:1.05; pointer-events:none;
+}
+.tlToolbar .tlHints {gap:3px}
+.tlToolbar .tlHint {display:none}
+.tlToolBtn:disabled {opacity:.4;cursor:default}
+.tlClip .edge {position:absolute;top:1px;bottom:1px; width:min(10px,23%);cursor:ew-resize;z-index:3; touch-action:none;display:grid;place-items:center}
+.edge::after {content:"";height:35%;width:3px;border-radius:4px;background:var(--surface-hi)}
+.edge:hover {background:var(--accent-soft)}
+.edge[data-edge="l"] {left:0}
+.edge[data-edge="r"] {right:0}
+.edgeTip {position:absolute;bottom:68px;transform:translateX(-50%);z-index:9;background:var(--surface-hi);color:var(--fg);padding:4px 8px;border-radius:6px;pointer-events:none}
+.clipName {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:#0b1220}
+@media (max-width:1300px){.tlToolbar .tlToolBtn {width:27px}.tlToolbar .tlTools{gap:2px}}

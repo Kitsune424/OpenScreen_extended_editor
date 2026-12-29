@@ -34,6 +34,7 @@ import {
 	setLayoutPreset as setLayoutPresetInDocument,
 } from "../document/layout";
 import { resolveAspectRatioValue } from "../document/outputFormat";
+import { insertAtTime } from "../document/splice";
 import {
 	clearEditRegions,
 	countEditRegions,
@@ -1555,7 +1556,7 @@ export function useTimeline() {
 	// the probe resolves. If the user has since trimmed the clip, we leave it
 	// alone (same guard handleLoadedMetadata uses).
 	const insertClipAt = useCallback(
-		async (assetId: string, index: number) => {
+		async (assetId: string, index: number, raw?: number) => {
 			const currentDoc = useProjectStore.getState().document;
 			if (!currentDoc) return;
 			const asset = currentDoc.assets.find((a) => a.id === assetId);
@@ -1572,8 +1573,16 @@ export function useTimeline() {
 				origin: "user" as const,
 				reason: "Inserted from media panel",
 			};
-			const finalDoc = insertAssetClip(currentDoc, index, newClip);
+			if (!(knownDuration > 0)) return;
+			const finalDoc =
+				raw == null
+					? insertAssetClip(currentDoc, index, newClip)
+					: insertAtTime(currentDoc, raw, newClip);
+			if (finalDoc === currentDoc) return;
 			if (!(await saveDocument(finalDoc, { history: true }))) return;
+			setSelection(null);
+			setMultiSelection([]);
+			setSelectedAudioTrackId(null);
 			setClipSelection(newClip.id);
 
 			// If we used the placeholder, kick off the probe in the background.
@@ -1590,7 +1599,7 @@ export function useTimeline() {
 				});
 			}
 		},
-		[saveDocument, probeAndCorrectClip],
+		[saveDocument, probeAndCorrectClip, setSelectedAudioTrackId],
 	);
 
 	// Reorder a clip to a new index, then resequence timeline positions.
@@ -1600,11 +1609,12 @@ export function useTimeline() {
 	// splice/resequence logic that could drift.
 	const moveClip = useCallback(
 		async (clipId: string, toIndex: number) => {
-			if (!document) return;
-			if (!document.timeline.clips.some((c) => c.id === clipId)) return;
+			const document = useProjectStore.getState().document;
+			if (!document || !document.timeline.clips.some((c) => c.id === clipId)) return;
+
 			await saveDocument(moveClipInDocument(document, clipId, toIndex), { history: true });
 		},
-		[document, saveDocument],
+		[saveDocument],
 	);
 
 	// Duplicate a clip in place (same asset + source range), inserted right
@@ -1626,12 +1636,13 @@ export function useTimeline() {
 
 	const removeClip = useCallback(
 		async (clipId: string) => {
-			if (!document) return;
+			const document = useProjectStore.getState().document;
+			if (!document || !document.timeline.clips.some((c) => c.id === clipId)) return;
 			// One shared mutator with the agent's removeClip tool: reflow survivors + rederive pills.
 			if (!(await saveDocument(removeClipInDocument(document, clipId), { history: true }))) return;
 			if (clipSelection === clipId) setClipSelection(null);
 		},
-		[document, clipSelection, saveDocument],
+		[clipSelection, saveDocument],
 	);
 
 	// Mirror of selectRegion: picking a clip retires the pill selection.

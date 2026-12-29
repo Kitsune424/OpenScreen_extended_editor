@@ -1,4 +1,21 @@
 {
+	"edit": {
+		"split": "Split clip",
+		"snap": "Snapping",
+		"fit": "Fit timeline",
+		"closer": "Zoom in",
+		"farther": "Zoom out",
+		"library": "Media library",
+		"head": "Clip start",
+		"tail": "Clip end",
+		"audio": "Audio",
+		"select": "Pointer",
+		"empty": "No available files",
+		"missing": "Media unavailable",
+		"skip": "Skip",
+		"undo": "Undo",
+		"redo": "Redo"
+	},
 	"buttons": {
 		"addZoom": "Aggiungi uno zoom nel momento attuale",
 		"autoFocusAll": "Messa a fuoco auto per tutti gli zoom",

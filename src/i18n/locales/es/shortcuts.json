@@ -15,6 +15,7 @@
 	"resetToast": "Restablecido a los atajos predeterminados — haz clic en Guardar para aplicar",
 	"registrationFailed": "Error al registrar el atajo. Puede estar en uso por otra aplicación. Prueba otra tecla.",
 	"actions": {
+		"splitClip": "Split clip",
 		"openApp": "Abrir aplicación",
 		"addZoom": "Agregar zoom",
 		"addTrim": "Agregar recorte",

@@ -1,7 +1,18 @@
-import { ArrowDown, Film, Image as ImageIcon, Plus, RotateCw, Search, X } from "lucide-react";
+import {
+	ArrowDown,
+	Film,
+	Image as ImageIcon,
+	Music,
+	PanelLeft,
+	Plus,
+	RotateCw,
+	Search,
+	X,
+} from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Tooltip } from "@/components/ui/tooltip";
+import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { VOCABULARY_MAX_CHARS, withVocabulary } from "@/lib/ai-edition/document/transcript";
 import type { AxcutAsset, AxcutTranscript, TranscriptLanguageCode } from "@/lib/ai-edition/schema";
@@ -60,12 +71,39 @@ export async function addSelectedAssetToTimeline(
 	onSuccess(selected.label || basename(selected.originalPath));
 }
 
+function Thumbnail({ asset, missing }: { asset: AxcutAsset; missing: string }) {
+	const [failed, setFailed] = useState(false);
+	if (asset.kind === "audio") return <Music size={19} />;
+	if (failed)
+		return (
+			<span title={missing}>
+				<Film size={19} />
+			</span>
+		);
+	return (
+		<video
+			muted
+			aria-hidden="true"
+			preload="metadata"
+			src={toFileUrl(asset.originalPath) + "#t=0.01"}
+			onError={() => setFailed(true)}
+		/>
+	);
+}
+
 export function MediaStage({
 	onAddToTimeline,
+	compact,
+	onToggle,
+	onAudio,
 }: {
+	compact?: "open" | "closed";
+	onToggle?: () => void;
+	onAudio?: () => void;
 	onAddToTimeline: (assetId: string) => Promise<void>;
 }) {
 	const t = useScopedT("editor");
+	const tt = useScopedT("timeline");
 	const { locale } = useI18n();
 	const projectId = useProjectStore((s) => s.projectId);
 	const document = useProjectStore((s) => s.document);
@@ -91,7 +129,7 @@ export function MediaStage({
 	// Video only — this stage arranges clips. Imported audio (issue #350) is a
 	// timeline overlay added from the timeline toolbar, not a clip, so it never
 	// appears in this list.
-	const assets = (document?.assets ?? []).filter((a) => a.kind !== "audio");
+	const assets = (document?.assets ?? []).filter((a) => compact || a.kind !== "audio");
 	const filtered = useMemo(
 		() =>
 			assets.filter((a) => {
@@ -151,6 +189,104 @@ export function MediaStage({
 		}).catch(() => undefined);
 	};
 
+	if (compact) {
+		const open = compact === "open";
+		return (
+			<aside className={styles.library} aria-label={tt("edit.library")} data-open={open}>
+				<div className={styles.libraryHeader}>
+					<button
+						type="button"
+						className={styles.tlToolBtn}
+						aria-label={tt("edit.library")}
+						title={tt("edit.library")}
+						aria-expanded={open}
+						onClick={onToggle}
+					>
+						<PanelLeft size={17} />
+					</button>
+					{open && (
+						<>
+							<strong>{tt("edit.library")}</strong>
+							<button
+								type="button"
+								className={styles.tlToolBtn}
+								title={tt("toolbar.addAudioTooltip")}
+								aria-label={tt("toolbar.addAudioTooltip")}
+								onClick={onAudio}
+							>
+								<Music size={16} />
+							</button>
+							<button
+								type="button"
+								className={styles.tlToolBtn}
+								title={t("mediaStage.importMedia")}
+								aria-label={t("mediaStage.importMedia")}
+								disabled={busy}
+								onClick={handleImport}
+							>
+								<Plus size={18} />
+							</button>
+						</>
+					)}
+				</div>
+				{open && (
+					<>
+						<div className={styles.mediaSearchRow}>
+							<input
+								type="search"
+								aria-label={t("mediaStage.searchPlaceholder")}
+								placeholder={t("mediaStage.searchPlaceholder")}
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
+							/>
+						</div>
+						<div className={styles.libraryList}>
+							{filtered.map((asset) => (
+								<button
+									type="button"
+									key={asset.id}
+									className={styles.libraryAsset}
+									data-asset={asset.id}
+									disabled={asset.durationSec === 0}
+									draggable={asset.durationSec !== 0}
+									title={t("mediaStage.addToTimeline") + " · " + asset.label}
+									onDragStart={(e) => {
+										e.dataTransfer.setData(ASSET_MIME, asset.id);
+										e.dataTransfer.effectAllowed = "copy";
+									}}
+									onClick={() => void onAddToTimeline(asset.id).catch(() => undefined)}
+								>
+									<Thumbnail asset={asset} missing={tt("edit.missing")} />
+									<span>
+										{asset.label}
+										<small>
+											{asset.kind === "audio"
+												? tt("edit.audio")
+												: isStillAsset(asset)
+													? "IMG"
+													: "VIDEO"}{" "}
+											·{" "}
+											{asset.durationSec === 0
+												? tt("edit.missing")
+												: asset.durationSec
+													? formatSeconds(asset.durationSec)
+													: "—"}
+										</small>
+									</span>
+									<Plus size={14} />
+								</button>
+							))}
+							{!filtered.length && (
+								<div className={styles.mediaHint}>
+									{query ? tt("edit.empty") : t("mediaStage.emptyHint")}
+								</div>
+							)}
+						</div>
+					</>
+				)}
+			</aside>
+		);
+	}
 	return (
 		<div className={styles.mediaStage}>
 			<div className={styles.mediaInner} style={{ maxWidth: detailOpen ? 1120 : 900 }}>

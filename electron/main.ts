@@ -510,9 +510,12 @@ let updateCheckAbort: AbortController | null = null;
  *  the install, i.e. after a 240 MB download has already competed with the encoder. Every
  *  surface is rebuilt when the flag flips (see `setupApplicationMenu`/`updateTrayMenu`). */
 function canOfferUpdateCheck(): boolean {
-	return offersUpdateCheck(getInstallChannel(), {
-		recording: isRecording || recordingStartPending,
-	});
+	return (
+		channelAllowsUpdateCheck() &&
+		offersUpdateCheck(getInstallChannel(), {
+			recording: isRecording || recordingStartPending,
+		})
+	);
 }
 
 /** What the HUD is told at mount, and only the permanent half of the veto. The recording half
@@ -521,7 +524,7 @@ function canOfferUpdateCheck(): boolean {
  *  mount mid-take — and the HUD is rebuilt for every recording. The renderer applies the
  *  transient half itself; `check-for-updates` still enforces both. */
 function channelAllowsUpdateCheck(): boolean {
-	return !platformOwnsUpdates(getInstallChannel());
+	return app.getName() !== "OpenScreen Cut" && !platformOwnsUpdates(getInstallChannel());
 }
 
 /** Message boxes must be owned by a window. The HUD is `alwaysOnTop` and `skipTaskbar`
@@ -739,7 +742,9 @@ let usagePingEnabled = true;
 
 /** Hidden where the ping never runs anyway: a dev build, or DO_NOT_TRACK set. */
 function showUsagePingToggle(): boolean {
-	return getInstallChannel() !== "dev" && !doNotTrack(process.env);
+	return (
+		app.getName() !== "OpenScreen Cut" && getInstallChannel() !== "dev" && !doNotTrack(process.env)
+	);
 }
 
 /** The box shows a choice once it is stored: one the disk refused leaves it as it was. */
@@ -889,7 +894,7 @@ async function applyUpdate() {
 }
 
 function startBackgroundUpdateTimer() {
-	if (backgroundUpdateTimer) return;
+	if (!channelAllowsUpdateCheck() || backgroundUpdateTimer) return;
 	if (
 		!shouldStartBackgroundUpdateTimer({
 			isPackaged: app.isPackaged,
@@ -932,6 +937,10 @@ async function probeSelfUpdate(): Promise<UpdateOutcome> {
 }
 
 async function checkForUpdates(onVerdict?: () => void) {
+	if (!channelAllowsUpdateCheck()) {
+		onVerdict?.();
+		return;
+	}
 	if (updateCheckInFlight) {
 		// Another check owns the dialogs; this caller has nothing left to wait for.
 		onVerdict?.();

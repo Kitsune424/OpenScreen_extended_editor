@@ -4,17 +4,24 @@ import {
 	Crosshair,
 	Eraser,
 	Loader2,
+	Magnet,
 	Maximize2,
 	MessageSquare,
 	Mic,
+	MousePointer2,
 	Music,
 	PanelsTopLeft,
 	Pencil,
+	Redo2,
+	Scan,
 	Scissors,
+	Slice,
 	Sparkles,
 	Trash2,
+	Undo2,
 	Wand2,
 	ZoomIn,
+	ZoomOut,
 } from "lucide-react";
 import {
 	Fragment,
@@ -47,6 +54,7 @@ import {
 } from "@/lib/ai-edition/document/audioTracks";
 import { createId } from "@/lib/ai-edition/document/ids";
 import { isGeneratedAssetId } from "@/lib/ai-edition/document/insertion";
+import { edgeRange } from "@/lib/ai-edition/document/splice";
 import { setUiProbeScrubbing } from "@/lib/ai-edition/perf/uiFrameProbe";
 import type { AxcutAudioTrack, AxcutClip } from "@/lib/ai-edition/schema";
 import { audioGainScalar } from "@/lib/ai-edition/store/editorSettings";
@@ -651,6 +659,12 @@ export function V4Timeline({
 	seekEpochRef,
 	variant = "edit",
 	onDropAsset,
+	onSplit,
+	onUndo,
+	onRedo,
+	canUndo,
+	canRedo,
+	enqueue,
 	videoSources = [],
 	playing,
 	onTogglePlay,
@@ -665,7 +679,13 @@ export function V4Timeline({
 	/** Incremented whenever an in-flight scrub must be discarded. */
 	seekEpochRef?: RefObject<number>;
 	variant?: "edit" | "media";
-	onDropAsset?: (assetId: string) => Promise<void>;
+	onDropAsset?: (assetId: string, raw?: number) => Promise<void>;
+	onSplit?: () => void;
+	onUndo?: () => void;
+	onRedo?: () => void;
+	canUndo?: boolean;
+	canRedo?: boolean;
+	enqueue?: (task: () => Promise<void>) => Promise<void>;
 	videoSources?: VideoSource[];
 	playing: boolean;
 	onTogglePlay: () => void;
@@ -704,6 +724,8 @@ export function V4Timeline({
 	// to pick a tick step that reads at THIS panel size — a step that looks right
 	// on a wide window crams into an unreadable smear on a narrow one.
 	const [viewportWidthPx, setViewportWidthPx] = useState(0);
+	const [snapping, setSnap] = useState(true);
+	const [edgeTip, setEdgeTip] = useState<{ raw: number; duration: number } | null>(null);
 	const [dragOver, setDragOver] = useState(false);
 	const [snapPct, setSnapPct] = useState<number | null>(null);
 	// Live clip-reorder drag: the dragged clip follows the pointer directly
@@ -768,11 +790,7 @@ export function V4Timeline({
 	// EXPANDED ruler — stored clip geometry plus the time those pauses add — because that
 	// is the film's real length and the one the playhead runs along. Stored geometry is
 	const total = useMemo(
-		() =>
-			Math.max(
-				1,
-				clips.reduce((m, c) => Math.max(m, c.timelineEndSec), 0),
-			),
+		() => clips.reduce((m, c) => Math.max(m, c.timelineEndSec), 0) || 1,
 		[clips],
 	);
 	const pctOf = useCallback((sec: number) => (sec / total) * 100, [total]);
@@ -1079,6 +1097,7 @@ export function V4Timeline({
 			// 21-second magnet on a 30-minute project, so a pill dragged anywhere near
 			// a junction jumped to it however far you zoomed in to place it precisely.
 			const snapTargets = [
+				useProjectStore.getState().currentTimeSec,
 				0,
 				total,
 				...clips.map((c) => c.timelineStartSec),
@@ -1087,7 +1106,7 @@ export function V4Timeline({
 			// 0 = no snapping at all while the panel is unmeasured (first paint):
 			// better to drop the edge exactly where it was released than to move it
 			// by a radius computed from a width we do not have.
-			const snapThresh = pxPerSec > 0 ? PILL_SNAP_PX / pxPerSec : 0;
+			const snapThresh = snapping && pxPerSec > 0 ? PILL_SNAP_PX / pxPerSec : 0;
 			const snap = (v: number): number => {
 				let best = v;
 				let bestD = snapThresh;
@@ -1194,7 +1213,7 @@ export function V4Timeline({
 			window.addEventListener("pointermove", move);
 			window.addEventListener("pointerup", up);
 		},
-		[tl, selectPill, total, clips, pxPerSec, annPills, savedAnnotationRows],
+		[snapping, tl, selectPill, total, clips, pxPerSec, annPills, savedAnnotationRows],
 	);
 
 	// Live preview geometry for an audio track being dragged (issue #350), the
@@ -1311,12 +1330,13 @@ export function V4Timeline({
 			// Snap the moving edge to clip boundaries and the timeline ends, same PILL_SNAP_PX
 			// magnet the region pills use.
 			const snapTargets = [
+				useProjectStore.getState().currentTimeSec,
 				0,
 				total,
 				...clips.map((c) => c.timelineStartSec),
 				...clips.map((c) => c.timelineEndSec),
 			];
-			const snapThresh = pxPerSec > 0 ? PILL_SNAP_PX / pxPerSec : 0;
+			const snapThresh = snapping && pxPerSec > 0 ? PILL_SNAP_PX / pxPerSec : 0;
 			const snap = (v: number): number => {
 				let best = v;
 				let bestD = snapThresh;
@@ -1449,7 +1469,7 @@ export function V4Timeline({
 		// navSpan: the slip rate is derived from the VISIBLE width, so a zoom that
 		// leaves `total` alone still changes it. Left out, the rate froze at whatever
 		// the zoom was when the callback was last built.
-		[tl, total, clips, pxPerSec, navSpan],
+		[snapping, tl, total, clips, pxPerSec, navSpan],
 	);
 
 	const startNavDrag = useCallback(
@@ -1561,6 +1581,7 @@ export function V4Timeline({
 	// -nav.start of the canvas. Scaling it by 1/navSpan as well double-counted
 	// the zoom and threw the whole timeline off-screen at any nav.start > 0.
 	const canvasStyle = {
+		"--view-left": `${nav.start * 100}%`,
 		width: `${(100 / navSpan).toFixed(3)}%`,
 		transform: `translateX(${(-nav.start * 100).toFixed(3)}%)`,
 	} as const;
@@ -1600,6 +1621,80 @@ export function V4Timeline({
 	// same document/timeline.ts#moveClip the agent's "moveClip" tool uses.
 	// (That tool takes a neighbour's id rather than this index — the index is
 	// relative to the array with the moved clip already removed, see below.)
+	const commit = useCallback(
+		(task: () => Promise<void>) =>
+			(enqueue ? enqueue(task) : task()).catch((error) => toast.error(String(error))),
+		[enqueue],
+	);
+	const snapAt = (raw: number) => {
+		if (!snapping || pxPerSec <= 0) return raw;
+		const targets = [
+			useProjectStore.getState().currentTimeSec,
+			0,
+			...clips.flatMap((c) => [c.timelineStartSec, c.timelineEndSec]),
+		];
+		let nearest = raw,
+			distance = PILL_SNAP_PX / pxPerSec;
+		for (const target of targets) {
+			if (Math.abs(target - raw) < distance) {
+				distance = Math.abs(target - raw);
+				nearest = target;
+			}
+		}
+		return nearest;
+	};
+	const dropTime = (x: number) => {
+		const rect = canvasRef.current?.getBoundingClientRect();
+		const raw = rect?.width ? ((x - rect.left) * total) / rect.width : total;
+		return Math.min(clips.at(-1)?.timelineEndSec ?? 0, Math.max(0, snapAt(raw)));
+	};
+	const startEdge = (
+		event: ReactPointerEvent,
+		clip: AxcutClip,
+		side: "l" | "r",
+		duration: number,
+	) => {
+		if (event.button !== 0 || !pxPerSec) return;
+		event.stopPropagation();
+		event.preventDefault();
+		const x = event.clientX;
+		const base = side === "l" ? clip.timelineStartSec : clip.timelineEndSec;
+		const source = side === "l" ? clip.sourceStartSec : (clip.sourceEndSec ?? 0);
+		const range = (e: PointerEvent) =>
+			edgeRange(clip, side, snapAt(base + (e.clientX - x) / pxPerSec) - base, duration);
+		const move = (e: PointerEvent) => {
+			const [lo, hi] = range(e);
+			const raw = base + (side === "l" ? lo : hi) - source;
+			setSnapPct(pctOf(raw));
+			setEdgeTip({ raw, duration: hi - lo });
+		};
+		const cancel = () => {
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", cancel);
+			window.removeEventListener("blur", cancel);
+			setSnapPct(null);
+			setEdgeTip(null);
+		};
+		const up = (e: PointerEvent) => {
+			cancel();
+			if (e.clientX === x) return;
+			const [lo, hi] = range(e);
+			if (lo !== clip.sourceStartSec || hi !== clip.sourceEndSec)
+				void commit(() => tl.applyClipEdit(clip.id, lo, hi));
+		};
+		tl.selectClip(clip.id);
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", cancel);
+		window.addEventListener("blur", cancel);
+	};
+	const changeZoom = (factor: number) => {
+		const span = Math.min(1, Math.max(0.02, navSpan * factor));
+		const center = useProjectStore.getState().currentTimeSec / total;
+		const start = Math.max(0, Math.min(1 - span, center - span / 2));
+		setNav({ start, end: start + span });
+	};
 	const startClipDrag = useCallback(
 		(e: ReactPointerEvent, clip: AxcutClip) => {
 			if (e.button !== 0) return;
@@ -1678,14 +1773,14 @@ export function V4Timeline({
 					// Keep the slid-open preview on screen through the async save so
 					// there's no one-frame snap-back to the original order before the
 					// store's new order lands.
-					if (target !== from) await tl.moveClip(clip.id, target);
+					if (target !== from) await commit(() => tl.moveClip(clip.id, target));
 				}
 				setClipDrag(null);
 			};
 			window.addEventListener("pointermove", move);
 			window.addEventListener("pointerup", up);
 		},
-		[clips, tl],
+		[clips, tl, commit],
 	);
 
 	// `shortcut` is the user's live binding, shown as the tooltip's chip. The strings carry no key:
@@ -1695,7 +1790,7 @@ export function V4Timeline({
 			id: "cut",
 			label: t("buttons.addTrim"),
 			shortcut: formatBinding(shortcuts.addTrim, isMac),
-			icon: <Scissors size={16} />,
+			icon: <Slice size={16} />,
 		},
 		{
 			id: "comment",
@@ -2397,6 +2492,109 @@ export function V4Timeline({
 							/>
 						</TooltipProvider>
 						<div className={styles.tlHints}>
+							{onSplit && (
+								<>
+									<button
+										className={styles.tlToolBtn}
+										type="button"
+										onClick={tl.clearSelection}
+										title={t("edit.select")}
+										aria-label={t("edit.select")}
+									>
+										<MousePointer2 size={16} />
+									</button>
+									<TooltipProvider>
+										<Tooltip
+											content={t("edit.split")}
+											shortcut={formatBinding(shortcuts.splitClip, isMac)}
+										>
+											<button
+												type="button"
+												className={styles.tlToolBtn}
+												aria-label={t("edit.split")}
+												onClick={onSplit}
+												disabled={!clips.length}
+											>
+												<Scissors size={16} />
+											</button>
+										</Tooltip>
+									</TooltipProvider>
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("toolbar.deleteClip")}
+										aria-label={t("toolbar.deleteClip")}
+										disabled={!clips.some((c) => c.id === tl.clipSelection)}
+										onClick={() => {
+											const id = tl.clipSelection;
+											if (id) void commit(() => tl.removeClip(id));
+										}}
+									>
+										<Trash2 size={16} />
+									</button>
+									<span className={styles.tlToolSep} />
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("edit.undo")}
+										aria-label={t("edit.undo")}
+										disabled={!canUndo}
+										onClick={onUndo}
+									>
+										<Undo2 size={16} />
+									</button>
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("edit.redo")}
+										aria-label={t("edit.redo")}
+										disabled={!canRedo}
+										onClick={onRedo}
+									>
+										<Redo2 size={16} />
+									</button>
+									<span className={styles.tlToolSep} />
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("edit.snap")}
+										aria-label={t("edit.snap")}
+										aria-pressed={snapping}
+										onClick={() => setSnap(!snapping)}
+									>
+										<Magnet size={16} />
+									</button>
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("edit.farther")}
+										aria-label={t("edit.farther")}
+										disabled={navSpan >= 1}
+										onClick={() => changeZoom(1.5)}
+									>
+										<ZoomOut size={16} />
+									</button>
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("edit.closer")}
+										aria-label={t("edit.closer")}
+										disabled={navSpan <= 0.02}
+										onClick={() => changeZoom(1 / 1.5)}
+									>
+										<ZoomIn size={16} />
+									</button>
+									<button
+										type="button"
+										className={styles.tlToolBtn}
+										title={t("edit.fit")}
+										aria-label={t("edit.fit")}
+										onClick={() => setNav({ start: 0, end: 1 })}
+									>
+										<Scan size={16} />
+									</button>
+								</>
+							)}
 							<span className={styles.tlHint}>
 								<span className={styles.tlKbd}>Shift+Scroll</span> {t("labels.pan")}
 							</span>
@@ -2436,6 +2634,11 @@ export function V4Timeline({
 
 				<div ref={tracksRef} className={styles.tlTracks} onPointerDown={startScrub}>
 					<div ref={canvasRef} className={styles.tlCanvas} style={canvasStyle}>
+						{edgeTip ? (
+							<span className={styles.edgeTip} style={{ left: `${pctOf(edgeTip.raw)}%` }}>
+								{formatSec(edgeTip.duration)}
+							</span>
+						) : null}
 						{snapPct !== null ? (
 							<div aria-hidden className={styles.tlSnapGuide} style={{ left: `${snapPct}%` }} />
 						) : null}
@@ -2449,6 +2652,7 @@ export function V4Timeline({
 								    rebind in the shortcuts dialog moves the hint with it (#966). */}
 								<div
 									className={styles.tlLane}
+									data-lane={t("labels.annotationItem")}
 									data-track-kind="annotation"
 									style={{ height: regionLaneHeight(annotationRows.rowCount) }}
 								>
@@ -2459,19 +2663,23 @@ export function V4Timeline({
 										}),
 									)}
 								</div>
-								<div className={styles.tlLane} data-track-kind="speed">
+								<div
+									className={styles.tlLane}
+									data-lane={t("labels.speed")}
+									data-track-kind="speed"
+								>
 									{renderPills(
 										speedPills,
 										t("hints.pressSpeed", { key: formatBinding(shortcuts.addSpeed, isMac) }),
 									)}
 								</div>
-								<div className={styles.tlLane} data-track-kind="trim">
+								<div className={styles.tlLane} data-lane={t("edit.skip")} data-track-kind="trim">
 									{renderPills(
 										trimPills,
 										t("hints.pressTrim", { key: formatBinding(shortcuts.addTrim, isMac) }),
 									)}
 								</div>
-								<div className={styles.tlLane} data-track-kind="zoom">
+								<div className={styles.tlLane} data-lane={t("labels.zoom")} data-track-kind="zoom">
 									{/* Its own provider, like the toolbar's: see the note there. */}
 									<TooltipProvider>{renderZoomTrails()}</TooltipProvider>
 									{renderPills(
@@ -2485,13 +2693,16 @@ export function V4Timeline({
 								    row would offer nothing. The shell grows by its height
 								    (`EFFECT_LANE_EXPANSION_PX`). */}
 								{tl.shaderEffectRanges.length > 0 ? (
-									<div className={styles.tlLane}>{renderPills(shaderEffectPills, "")}</div>
+									<div data-lane="FX" className={styles.tlLane}>
+										{renderPills(shaderEffectPills, "")}
+									</div>
 								) : null}
 								{/* Imported audio tracks (issue #350). Always shown, like every other
 								    lane — "Add audio" is a toolbar peer of the region tools now (and
 								    has a keyboard shortcut), so an empty lane advertises the shortcut
 								    that fills it rather than hiding until the first import. */}
 								<div
+									data-lane={`A1 · ${t("edit.audio")}`}
 									className={`${styles.tlLane} ${styles.tlLaneAudio}`}
 									// Grows a row per overlapping track, so three voiceovers over
 									// the same stretch are three legible pills rather than one
@@ -2584,6 +2795,7 @@ export function V4Timeline({
 
 						<div
 							ref={clipsRef}
+							data-lane="V1"
 							className={`${styles.tlClips}${dragOver ? ` ${styles.tlClipsDrag}` : ""}`}
 							onDragEnter={(e) => {
 								// Accept the initial asset drag entry so Electron on X11 can complete the drop.
@@ -2592,14 +2804,24 @@ export function V4Timeline({
 							onDragOver={(e) => {
 								e.preventDefault();
 								e.dataTransfer.dropEffect = "copy";
+								setSnapPct(pctOf(dropTime(e.clientX)));
 								if (!dragOver) setDragOver(true);
 							}}
-							onDragLeave={() => setDragOver(false)}
+							onDragLeave={(e) => {
+								if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+									setDragOver(false);
+									setSnapPct(null);
+								}
+							}}
 							onDrop={(e) => {
 								e.preventDefault();
 								setDragOver(false);
 								const id = e.dataTransfer.getData(ASSET_MIME);
-								if (id && onDropAsset) void onDropAsset(id).catch(() => undefined);
+								setSnapPct(null);
+								if (id && onDropAsset)
+									void onDropAsset(id, showLanes ? dropTime(e.clientX) : undefined).catch(
+										() => undefined,
+									);
 							}}
 						>
 							{clips.map((c, i) => {
@@ -2647,6 +2869,8 @@ export function V4Timeline({
 									<div
 										key={c.id}
 										data-clip-id={c.id}
+										data-source-start={c.sourceStartSec}
+										data-source-end={c.sourceEndSec}
 										data-controls-side={narrow ? (controlsLeft ? "left" : "right") : undefined}
 										className={`${styles.tlClip}${narrow ? ` ${styles.tlClipNarrow}` : ""}${
 											// Amber, because nobody shot it. Same token the mark it replaces
@@ -2692,6 +2916,39 @@ export function V4Timeline({
 											sourceEndSec={c.sourceEndSec ?? c.sourceStartSec + dur}
 											gain={settings.recordingMuted ? 0 : audioGainScalar(settings.audioGainDb)}
 										/>
+										{!isGeneratedAssetId(c.assetId) &&
+											c.sourceEndSec != null &&
+											(["l", "r"] as const).map((side) => {
+												const label = side === "l" ? t("edit.head") : t("edit.tail");
+												const duration = asset?.durationSec ?? c.sourceEndSec ?? 0;
+												return (
+													<button
+														key={side}
+														type="button"
+														data-edge={side}
+														data-no-clip-drag
+														className={styles.edge}
+														aria-label={label}
+														title={label}
+														onClick={(e) => e.stopPropagation()}
+														onDoubleClick={(e) => e.stopPropagation()}
+														onKeyDown={(e) => {
+															if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+															e.stopPropagation();
+															e.preventDefault();
+															const [lo, hi] = edgeRange(
+																c,
+																side,
+																(e.key === "ArrowLeft" ? -1 : 1) / (asset?.video?.fps || 30),
+																duration,
+															);
+															if (lo !== c.sourceStartSec || hi !== c.sourceEndSec)
+																void commit(() => tl.applyClipEdit(c.id, lo, hi));
+														}}
+														onPointerDown={(e) => startEdge(e, c, side, duration)}
+													/>
+												);
+											})}
 										<div className={styles.tlClipLabel}>
 											<button
 												type="button"
@@ -2707,6 +2964,9 @@ export function V4Timeline({
 											>
 												<Pencil size={15} />
 											</button>
+											{!narrow && boxLen * pxPerSec > 170 ? (
+												<span className={styles.clipName}>{asset?.label ?? c.assetId}</span>
+											) : null}
 											{cardFitsDuration(boxLen * pxPerSec - gutterPx, durText) ? (
 												<span className={styles.tlClipDuration}>{durText}</span>
 											) : null}
@@ -2721,7 +2981,7 @@ export function V4Timeline({
 												aria-label={t("toolbar.deleteClip")}
 												onClick={(e) => {
 													e.stopPropagation();
-													void tl.removeClip(c.id);
+													void commit(() => tl.removeClip(c.id));
 												}}
 												onKeyDown={keepActivationKey}
 											>

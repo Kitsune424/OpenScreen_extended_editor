@@ -15,6 +15,7 @@
 	"resetToast": "Reset to default shortcuts — click Save to apply",
 	"registrationFailed": "Failed to register shortcut. It may be in use by another app. Try a different key.",
 	"actions": {
+		"splitClip": "Split clip",
 		"openApp": "Open App",
 		"addZoom": "Add Zoom",
 		"addTrim": "Add Trim",

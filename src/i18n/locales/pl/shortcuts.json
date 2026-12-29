@@ -15,6 +15,7 @@
 	"resetToast": "Przywrócono domyślne skróty — kliknij Zapisz, aby je zastosować",
 	"registrationFailed": "Nie udało się zarejestrować skrótu. Może być używany przez inną aplikację. Wybierz inny klawisz.",
 	"actions": {
+		"splitClip": "Split clip",
 		"openApp": "Otwórz aplikację",
 		"addZoom": "Dodaj powiększenie",
 		"addTrim": "Dodaj przycięcie",

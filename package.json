@@ -1,7 +1,8 @@
 {
 	"name": "openscreen",
 	"private": true,
-	"version": "2.5.1-rc.1",
+	"productName": "OpenScreen Cut",
+	"version": "2.5.1-cut.1",
 	"description": "Record your screen and polish the demo",
 	"homepage": "https://getopenscreen.com/",
 	"license": "MIT",

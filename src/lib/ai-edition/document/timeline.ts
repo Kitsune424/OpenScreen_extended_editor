@@ -149,6 +149,13 @@ function collectWordRefs(
 		.map((word) => word.id);
 }
 
+export function clipWords(document: AxcutDocument, clip: AxcutClip, start: number, end: number) {
+	const transcript =
+		document.transcripts.find((t) => t.assetId === clip.assetId) ??
+		(document.transcript?.assetId === clip.assetId ? document.transcript : null);
+	return transcript ? collectWordRefs(transcript, start, end) : clip.wordRefs;
+}
+
 // Lay clips back-to-back from t=0, preserving each clip's own length. Called
 // after any structural change (insert / move / remove / trim) so the timeline
 // never has gaps or overlaps between clips. Shared by useTimeline (UI) and
@@ -1278,6 +1285,7 @@ export function setClipSourceRange(
 		c.id === clipId
 			? {
 					...c,
+					wordRefs: clipWords(document, c, lo, hi),
 					sourceStartSec: lo,
 					sourceEndSec: hi,
 					timelineStartSec: 0,
@@ -1489,6 +1497,7 @@ function joinContiguous(clips: AxcutClip[]): {
  *  disagree on, so they are the whole of the guard. */
 function joinable(left: AxcutClip, right: AxcutClip): boolean {
 	return (
+		!right.keepStart &&
 		left.assetId === right.assetId &&
 		left.sourceEndSec !== undefined &&
 		Math.abs(left.sourceEndSec - right.sourceStartSec) < 1e-6 &&

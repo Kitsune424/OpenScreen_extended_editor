@@ -1,8 +1,12 @@
 import { Pause, Play } from "lucide-react";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useScopedT } from "@/contexts/I18nContext";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
+import {
+	projectRawTimelineSecToPlayback,
+	readSpeedRegions,
+} from "@/lib/ai-edition/document/timeline";
 import type { AxcutClip } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { formatSec } from "@/lib/ai-edition/timeline/format";
@@ -33,7 +37,13 @@ export const TransportBar = memo(function TransportBar({
 	// V4Timeline — and the whole editor shell above it — to re-render once per frame
 	// to hand it down as a prop.
 	const storeTimeSec = useProjectStore((s) => s.currentTimeSec);
-	const currentTimeSec = overrideTimeSec ?? storeTimeSec;
+	const doc = useProjectStore((s) => s.document);
+	const speeds = useMemo(() => (doc ? readSpeedRegions(doc) : []), [doc]);
+	const playback = (raw: number) =>
+		doc && (doc.timeline.trimRanges.length || speeds.length)
+			? projectRawTimelineSecToPlayback(clips, doc.timeline.trimRanges, raw, speeds)
+			: raw;
+	const currentTimeSec = playback(overrideTimeSec ?? storeTimeSec);
 	const virtualDurationSec = clips.reduce(
 		(acc, c) => acc + (c.timelineEndSec - c.timelineStartSec),
 		0,
@@ -62,7 +72,7 @@ export const TransportBar = memo(function TransportBar({
 			<span className={styles.time}>
 				<span>{formatSec(currentTimeSec)}</span>
 				<span className={styles.sep}>/</span>
-				<span className={styles.total}>{formatSec(virtualDurationSec)}</span>
+				<span className={styles.total}>{formatSec(playback(virtualDurationSec))}</span>
 			</span>
 		</div>
 	);

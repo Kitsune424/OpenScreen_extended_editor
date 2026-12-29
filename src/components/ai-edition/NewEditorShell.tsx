@@ -9,6 +9,7 @@ import {
 	computeAudioRowCount,
 } from "@/lib/ai-edition/document/audioTracks";
 import { createId } from "@/lib/ai-edition/document/ids";
+import { canSplit, splitClip } from "@/lib/ai-edition/document/splice";
 import {
 	documentAfterProbedDuration,
 	PLACEHOLDER_DURATION_SEC,
@@ -239,6 +240,7 @@ export function NewEditorShell() {
 	// v4 shell: three modes (Media / Edit / Rec), a collapsible agent (chat)
 	// column, and a floating facet inspector over the stage.
 	const [mode, setMode] = useState<EditorMode>("edit");
+	const [libraryOpen, setLibraryOpen] = useState(true);
 	const [chatOpen, setChatOpen] = useState(false);
 	const pendingChatPrompt = useChatPromptBus((s) => s.pending);
 	useEffect(() => {
@@ -621,8 +623,28 @@ export function NewEditorShell() {
 	// The append index is read INSIDE the chain for the same reason the doc is: off the
 	// closure, `clips.length` stays frozen at the last render, so the second add lands
 	// before the first instead of after it.
+	const handleSplit = useCallback(() => {
+		const raw = useProjectStore.getState().currentTimeSec;
+		const selected = tl.clipSelection;
+		void enqueueTimelineWrite(async () => {
+			const doc = useProjectStore.getState().document;
+			if (!doc) return;
+			const clip = doc.timeline.clips.find((c) => canSplit(c, raw));
+			if (
+				!clip ||
+				(selected && doc.timeline.clips.some((c) => c.id === selected) && selected !== clip.id)
+			)
+				return;
+			const next = splitClip(doc, clip.id, raw);
+			if (next !== doc && (await saveDocument(next, { history: true }))) {
+				const right = next.timeline.clips.find((c) => c.timelineStartSec === raw);
+				if (right) tl.selectClip(right.id);
+			}
+		}).catch((error) => toast.error(String(error)));
+	}, [tl, saveDocument, enqueueTimelineWrite]);
+
 	const handleDropAsset = useCallback(
-		(assetId: string) =>
+		(assetId: string, raw?: number) =>
 			enqueueTimelineWrite(() => {
 				const doc = useProjectStore.getState().document;
 				// An audio asset has no video, so it must never become a clip (issue
@@ -630,11 +652,12 @@ export function NewEditorShell() {
 				// timeline" reuses its existing track if it already has one (importing
 				// already placed one) so the same file can't stack up duplicate lanes.
 				if (doc?.assets.find((a) => a.id === assetId)?.kind === "audio") {
-					if (doc.audioTracks.some((t) => t.assetId === assetId)) return Promise.resolve();
-					return tl.addAudioTrack(assetId).then(() => undefined);
+					if (raw == null && doc.audioTracks.some((t) => t.assetId === assetId))
+						return Promise.resolve();
+					return tl.addAudioTrack(assetId, raw).then(() => undefined);
 				}
 				const at = doc?.timeline.clips.length ?? 0;
-				return tl.insertClipAt(assetId, at);
+				return tl.insertClipAt(assetId, at, raw);
 			}).catch((error) => {
 				toast.error(te("mediaStage.couldNotAddAsset"), {
 					description: error instanceof Error ? error.message : String(error),
@@ -1471,7 +1494,19 @@ export function NewEditorShell() {
 				return;
 			}
 
+			if (mode === "edit" && matchesShortcut(e, shortcuts.splitClip, isMac)) {
+				e.preventDefault();
+				if (!e.repeat) handleSplit();
+				return;
+			}
 			const deleteSelection = () => {
+				const selectedId = tl.clipSelection;
+				if (selectedId && tl.clips.some((c) => c.id === selectedId)) {
+					void enqueueTimelineWrite(() => tl.removeClip(selectedId)).catch((error) =>
+						toast.error(String(error)),
+					);
+					return;
+				}
 				// F2.7 — a shift-click multi-selection deletes as one batch (one
 				// undo snapshot); a single selection keeps the original path.
 				if (tl.multiSelection.length > 1) {
@@ -1626,6 +1661,9 @@ export function NewEditorShell() {
 		return () => window.removeEventListener("keydown", onKey);
 	}, [
 		hasProject,
+		mode,
+		handleSplit,
+		enqueueTimelineWrite,
 		handleCopyRegion,
 		handleSave,
 		pasteRegion,
@@ -1642,7 +1680,12 @@ export function NewEditorShell() {
 
 	const showTimeline = mode !== "rec";
 	const timelineRow = mode === "media" ? "188px" : `${timelineHeightPx}px`;
-	const bodyColumns = mode === "edit" && chatOpen ? `${chatWidthPx}px 1fr` : "1fr";
+	const bodyColumns =
+		mode === "edit"
+			? chatOpen
+				? `${chatWidthPx}px minmax(0,1fr)`
+				: `${libraryOpen ? "clamp(210px,17vw,310px)" : "44px"} minmax(0,1fr)`
+			: "1fr";
 
 	// Drag the chat/stage divider (col-resize) or the timeline's top edge
 	// (row-resize) to resize. Pointer-driven like V4Timeline's pill/nav/clip
@@ -1782,6 +1825,14 @@ export function NewEditorShell() {
 					</>
 				) : null}
 
+				{mode === "edit" && !chatOpen ? (
+					<MediaStage
+						compact={libraryOpen ? "open" : "closed"}
+						onToggle={() => setLibraryOpen((v) => !v)}
+						onAudio={tl.addAudio}
+						onAddToTimeline={(id) => handleDropAsset(id, useProjectStore.getState().currentTimeSec)}
+					/>
+				) : null}
 				<section className={v4.stage} aria-label={te("shell.previewStage")}>
 					{mode === "edit" ? (
 						<>
@@ -1913,6 +1964,12 @@ export function NewEditorShell() {
 						seekEpochRef={voiceoverSeekEpochRef}
 						variant={mode === "media" ? "media" : "edit"}
 						onDropAsset={handleDropAsset}
+						onSplit={handleSplit}
+						enqueue={enqueueTimelineWrite}
+						onUndo={runUndo}
+						onRedo={runRedo}
+						canUndo={undoStack.length > 0}
+						canRedo={redoStack.length > 0}
 						videoSources={videoSources}
 						playing={playing}
 						onTogglePlay={togglePlay}

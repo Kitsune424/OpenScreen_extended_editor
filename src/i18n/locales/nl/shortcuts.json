@@ -15,6 +15,7 @@
 	"resetToast": "Standaardsneltoetsen hersteld. Klik op Opslaan om toe te passen",
 	"registrationFailed": "Sneltoets registreren is mislukt. Mogelijk gebruikt een andere app hem al. Probeer een andere toets.",
 	"actions": {
+		"splitClip": "Split clip",
 		"openApp": "App openen",
 		"addZoom": "Zoom toevoegen",
 		"addTrim": "Trim toevoegen",

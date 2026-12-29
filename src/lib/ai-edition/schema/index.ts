@@ -221,6 +221,8 @@ export const clipSchema = z
 		sourceEndSec: z.number().nonnegative().optional(),
 		timelineStartSec: z.number().nonnegative(),
 		timelineEndSec: z.number().nonnegative(),
+		// A user splice must survive the automatic join used by transcript edits.
+		keepStart: z.boolean().optional(),
 		wordRefs: z.array(z.string().min(1)).default([]),
 		origin: z.enum(["system", "agent", "user"]),
 		reason: z.string().default(""),

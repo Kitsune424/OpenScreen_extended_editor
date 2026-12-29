@@ -15,6 +15,7 @@
 	"resetToast": "Auf Standardkürzel zurückgesetzt — klicke auf Speichern, um sie zu übernehmen",
 	"registrationFailed": "Kürzel konnte nicht registriert werden. Möglicherweise wird es von einer anderen App verwendet. Probiere eine andere Taste.",
 	"actions": {
+		"splitClip": "Split clip",
 		"openApp": "App öffnen",
 		"addZoom": "Zoom hinzufügen",
 		"addTrim": "Trim hinzufügen",
