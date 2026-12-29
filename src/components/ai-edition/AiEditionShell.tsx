@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
+import { LayersEditor } from "./layers/LayersEditor";
 import { NewEditorShell } from "./NewEditorShell";
 
 // ponytail: the new editor is the default for all users (merge plan §0 — the
@@ -6,7 +9,13 @@ import { NewEditorShell } from "./NewEditorShell";
 // deprecated.
 
 export function AiEditionOrLegacy() {
-	return <NewEditorShell />;
+	const [layers, setLayers] = useState(false);
+	const doc = useProjectStore((s) => s.document);
+	return layers ? (
+		<LayersEditor original={doc} onClose={() => setLayers(false)} />
+	) : (
+		<NewEditorShell onLayers={() => setLayers(true)} />
+	);
 }
 
 export default AiEditionOrLegacy;

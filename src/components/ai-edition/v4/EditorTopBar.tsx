@@ -35,6 +35,7 @@ import styles from "./EditorShellV4.module.css";
 export type EditorMode = "media" | "edit" | "rec";
 
 export interface TopBarActions {
+	layers?: () => void;
 	openProject: () => void;
 	manageRecordings: () => void;
 	newProject: () => void;
@@ -135,6 +136,18 @@ export function EditorTopBar({
 			</span>
 
 			<div className={styles.modeSwitch} role="tablist" aria-label={t("topbar.editorMode")}>
+				{actions.layers && (
+					<button
+						type="button"
+						role="tab"
+						data-label="R2"
+						aria-selected={false}
+						title={t("topbar.modes.edit") + " · R2"}
+						onClick={actions.layers}
+					>
+						<span className={styles.modeLabel}>R2</span>
+					</button>
+				)}
 				{MODES.map((m) => (
 					<button
 						key={m.id}

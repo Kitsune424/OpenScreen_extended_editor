@@ -1,16 +1,21 @@
 name: Cut preview for Windows
 on:
   push:
-    branches: [feature/timeline-r1]
+    branches: [feature/r2-export]
     paths: ['.github/workflows/cut-preview.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Publish the tested R2 build
 
 permissions:
   contents: read
 
 jobs:
   package:
-    if: github.repository == 'Kitsune424/OpenScreen_extended_editor' && github.ref == 'refs/heads/feature/timeline-r1'
+    if: github.repository == 'Kitsune424/OpenScreen_extended_editor' && github.ref == 'refs/heads/feature/r2-export'
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -23,7 +28,7 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm run i18n:check
       - run: npx tsc --noEmit -p tsconfig.test.json
-      - run: npx vitest run src/lib/ai-edition/document/splice.test.ts src/lib/ai-edition/document/insertion.test.ts src/lib/ai-edition/store/documentWriteAudit.test.ts src/lib/shortcuts.test.ts
+      - run: npx vitest run src/lib/cut src/lib/ai-edition/document/splice.test.ts src/lib/ai-edition/document/insertion.test.ts src/lib/ai-edition/store/documentWriteAudit.test.ts src/lib/shortcuts.test.ts
       - run: npm run build-vite
       - run: ./scripts/cut-win.ps1
       - uses: actions/upload-artifact@v4
@@ -36,6 +41,7 @@ jobs:
           retention-days: 7
 
   prerelease:
+    if: inputs.publish || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish OpenScreen Cut 2.5.1-cut.3 Windows preview'))
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -50,6 +56,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum --check *.sha256
-          gh release create cut-v2.5.1-cut.1 *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "OpenScreen Cut 2.5.1-cut.1 · Windows x64" \
-            --notes "Тестовая сборка Windows x64, без цифровой подписи. Распакуйте ZIP и запустите OpenScreen Cut.exe. Ctrl+B разделяет клип, Delete удаляет выделенный фрагмент со сдвигом. Для старых проектов используйте копии. Встроенное обновление отключено. Основана на OpenScreen v2.5.1-rc.1 (MIT)."
+          cat > preview.md <<'NOTES'
+          **Тестовая версия для Windows x64** · без цифровой подписи, установка не требуется.
+
+          Скачайте архив **OpenScreen-Cut-2.5.1-cut.3-win-x64.zip**, распакуйте целиком и запустите `OpenScreen Cut.exe`. Для проверки используйте копии старых проектов. Встроенное обновление отключено.
+
+          ### Что изменилось с cut.1
+
+          - Вкладка **Слои · R2** с независимыми дорожками видео, звука, изображений и текста. Можно добавить окно поверх записи, настроить рамку, скорость и приближение.
+          - Раздельный импорт звуковых потоков и микшер с панорамой, уровнями, Solo и Mute.
+          - **Экспорт MP4** с выбором разрешения, частоты кадров, битрейта видео и AAC. H.264 через CPU или NVIDIA, H.265 через совместимые NVIDIA.
+          - Для записи 2560×1440 выберите **Чёткий текст** для 1080p с исходной частотой до 120 FPS или **Компактно** для 1080p до 30 FPS. Можно вывести пробные 10 секунд или выделение I–O.
+
+          R1 и R2 пока доступны отдельно. Монтаж R2 сохраняется отдельно. Композиция 16∶9 вписывается в другие пропорции с полями. Основано на OpenScreen v2.5.1-rc.1 (MIT).
+          NOTES
+          gh release create cut-v2.5.1-cut.3 *.zip *.sha256 --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "OpenScreen Cut 2.5.1-cut.3 · Windows x64" \
+            --notes-file preview.md

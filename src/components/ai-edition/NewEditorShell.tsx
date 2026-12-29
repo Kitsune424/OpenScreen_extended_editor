@@ -212,7 +212,7 @@ export async function runLoadedMetadataWrite(
 	await (deps.autoZoom ?? maybeSaveFreshRecordingAutoZooms)(settled);
 }
 
-export function NewEditorShell() {
+export function NewEditorShell({ onLayers }: { onLayers?: () => void } = {}) {
 	const te = useScopedT("editor");
 	useMcpDocumentHost();
 	const document = useProjectStore((s) => s.document);
@@ -1792,6 +1792,13 @@ export function NewEditorShell() {
 				canRedo={redoStack.length > 0}
 				chatOpen={chatOpen}
 				actions={{
+					layers:
+						window.cut && onLayers
+							? () => {
+									setPlaying(false);
+									onLayers();
+								}
+							: undefined,
 					openProject: () => void requestProjectDialog("open"),
 					manageRecordings: () => setManageRecordingsOpen(true),
 					newProject: () => void requestProjectDialog("new"),

@@ -57,6 +57,22 @@ sharedTexture?.setSharedTextureReceiver(async ({ importedSharedTexture }, meta) 
 	}
 });
 
+contextBridge.exposeInMainWorld("cut", {
+	open: (key: string, paths: string[]) => ipcRenderer.invoke("cut:open", key, paths),
+	pick: (key: string) => ipcRenderer.invoke("cut:pick", key),
+	save: (key: string, s: unknown) => ipcRenderer.invoke("cut:save", key, s),
+	export: (key: string, s: unknown, job: unknown, art: Record<string, string>) =>
+		ipcRenderer.invoke("cut:export", key, s, job, art),
+	encoders: () => ipcRenderer.invoke("cut:encoders"),
+	progress: (listener: (data: unknown) => void) => {
+		const relay = (_event: Electron.IpcRendererEvent, data: unknown) => listener(data);
+		ipcRenderer.on("cut:progress", relay);
+		return () => {
+			ipcRenderer.off("cut:progress", relay);
+		};
+	},
+	cancel: () => ipcRenderer.invoke("cut:cancel"),
+});
 contextBridge.exposeInMainWorld("electronAPI", {
 	assetBaseUrl,
 

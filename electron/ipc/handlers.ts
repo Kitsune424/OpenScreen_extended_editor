@@ -210,6 +210,7 @@ import {
 	createWindowsCameraPreviewMailbox,
 	watchWindowsCameraPreview,
 } from "../windowsCameraPreview";
+import { registerCut } from "./cut";
 import { getSourcesByType, shouldEnumerateSourceTypesSeparately } from "./desktopSourceTypes";
 import { registerNativeBridgeHandlers } from "./nativeBridge";
 import { createNativeMacMidCaptureErrorWatch } from "./nativeMacMidCaptureErrorWatch";
@@ -2061,6 +2062,7 @@ export function registerIpcHandlers(
 	editorHasUnsavedChanges?: () => boolean,
 ) {
 	/** The HUD is recording a take, the user's or an MCP client's. Set by `setAppRecording` only. */
+	registerCut(readableApprovedPath);
 	let appRecording = false;
 	const recordingCompletion = new RecordingCompletion();
 	/**

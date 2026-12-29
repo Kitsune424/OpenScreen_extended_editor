@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 Set-Location $root
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-if ($version -ne '2.5.1-cut.1') { throw 'Review the upstream runtime before cutting the next version.' }
+if ($version -ne '2.5.1-cut.3') { throw 'Review the upstream runtime before cutting the next version.' }
 $upstream = '529798f6f4560ecb7b151dae53ed5ec99c5c8212'
 $cache = New-Item -ItemType Directory -Force release/cut-input
 $installer = Join-Path $cache 'original.exe'

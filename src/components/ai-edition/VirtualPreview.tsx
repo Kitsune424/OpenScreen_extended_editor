@@ -779,6 +779,7 @@ export function VirtualPreview({
 				headroom.gain.value = 1 / PREVIEW_AUDIO_HEADROOM;
 				headroom.connect(ceiling);
 				const gain = context.createGain();
+				gain.gain.value = 0;
 				gain.connect(headroom);
 				const voice = context.createGain();
 				voice.connect(gain);
@@ -819,7 +820,7 @@ export function VirtualPreview({
 		// Imported tracks (issue #350): each mounted element gets source → per-track gain →
 		// the output gain, so the effective level is trackGain × outputGain — the same order
 		// the exporter mixes in (mix_external_tracks applies the track gain, finish_audio the
-		// output gain). The rAF sets each node's value; created here at unity as a safe default.
+		// output gain). The rAF sets each node's value; start silent until the first level update.
 		const trackGainNodes: GainNode[] = [];
 		audioTrackGainNodesRef.current = new Map();
 		for (const [trackId, element] of audioTrackElsRef.current) {
@@ -831,6 +832,7 @@ export function VirtualPreview({
 				}
 				source.disconnect();
 				const trackGain = graph.context.createGain();
+				trackGain.gain.value = 0;
 				source.connect(trackGain);
 				trackGain.connect(graph.gain);
 				// A voiceover is voice: the music ducks under it as under the recording.
