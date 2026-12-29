@@ -1111,6 +1111,7 @@ fn run_multi_inner(
                             source_end_sec,
                             &segments,
                             out_fps as f64,
+                            audio_settings.recording_normalization,
                             &audio_control,
                         )
                     });
@@ -1277,7 +1278,11 @@ fn run_multi_inner(
             mux.aac.encode(
                 &finish_audio(
                     mix_click_hits(
-                        mix_external_tracks(assemble_owned_pcm(clip_pcm, &plan), &audio_tracks),
+                        mix_external_tracks(
+                            assemble_owned_pcm(clip_pcm, &plan),
+                            &audio_tracks,
+                            control,
+                        )?,
                         &click_sound,
                     ),
                     audio_settings,

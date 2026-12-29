@@ -1851,6 +1851,7 @@ unsafe fn run_multi_inner(
                         source_end_sec,
                         &segments,
                         out_fps as f64,
+                        audio_settings.recording_normalization,
                         &audio_control,
                     )
                 });
@@ -1938,7 +1939,11 @@ unsafe fn run_multi_inner(
         let _p = crate::export_probe::scope(crate::export_probe::Stage::AudioFinish);
         let assembled_audio = finish_audio(
             mix_click_hits(
-                mix_external_tracks(assemble_owned_pcm(clip_pcm, &audio_plan), &audio_tracks),
+                mix_external_tracks(
+                    assemble_owned_pcm(clip_pcm, &audio_plan),
+                    &audio_tracks,
+                    control,
+                )?,
                 &click_sound,
             ),
             audio_settings,
